@@ -1,10 +1,14 @@
 package com.example.bltscanner
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +32,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,16 +63,46 @@ fun HomeScannerScreen(
         hasPermissions = context.hasRequiredBluetoothPermissions()
     }
 
+    val bluetoothManager = remember(context) {
+        context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+    }
+    val bluetoothAdapter = bluetoothManager?.adapter
+
+    var isBluetoothEnabled by remember {
+        mutableStateOf(bluetoothAdapter?.isEnabled == true)
+    }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                    isBluetoothEnabled = bluetoothAdapter?.isEnabled == true
+                }
+            }
+        }
+        val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
+        context.registerReceiver(receiver, filter)
+
+        onDispose {
+            context.unregisterReceiver(receiver)
+        }
+    }
+
     val discoveredDevices = remember { mutableStateListOf<BleDeviceItem>() }
     var isScanningRequested by remember { mutableStateOf(true) }
     var isScanning by remember { mutableStateOf(false) }
 
-    DisposableEffect(hasPermissions, isScanningRequested) {
-        if (!hasPermissions || !isScanningRequested) return@DisposableEffect onDispose {}
+    DisposableEffect(hasPermissions, isScanningRequested, isBluetoothEnabled) {
+        if (!hasPermissions || !isScanningRequested || !isBluetoothEnabled || bluetoothAdapter == null) {
+            isScanning = false
+            return@DisposableEffect onDispose {}
+        }
 
-        val bluetoothManager =
-            context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val scanner = bluetoothManager?.adapter?.bluetoothLeScanner
+        val scanner = bluetoothAdapter.bluetoothLeScanner
+        if (scanner == null) {
+            isScanning = false
+            return@DisposableEffect onDispose {}
+        }
 
         val scanCallback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult?) {
@@ -96,11 +129,24 @@ fun HomeScannerScreen(
             }
         }
 
-        scanner?.startScan(scanCallback)
-        isScanning = true
+        try {
+            if (context.hasRequiredBluetoothPermissions() && bluetoothAdapter.isEnabled) {
+                scanner.startScan(scanCallback)
+                isScanning = true
+            }
+        } catch (_: SecurityException) {
+            isScanning = false
+        } catch (_: Exception) {
+            isScanning = false
+        }
 
         onDispose {
-            scanner?.stopScan(scanCallback)
+            try {
+                if (context.hasRequiredBluetoothPermissions() && bluetoothAdapter.isEnabled) {
+                    scanner.stopScan(scanCallback)
+                }
+            } catch (_: Exception) {
+            }
             isScanning = false
         }
     }
@@ -122,6 +168,12 @@ fun HomeScannerScreen(
             Button(onClick = { permissionLauncher.launch(getRequiredBluetoothPermissions()) }) {
                 Text("Grant Permissions")
             }
+        } else if (!isBluetoothEnabled) {
+            Text(
+                text = "Bluetooth is turned OFF. Please turn on Bluetooth to scan.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.error
+            )
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -141,19 +193,19 @@ fun HomeScannerScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             BleDevices(discoveredDevices = discoveredDevices)
-
         }
     }
 }
 
-
 @Composable
 private fun BleDevices(
-    discoveredDevices: SnapshotStateList<BleDeviceItem>
+    discoveredDevices: List<BleDeviceItem>
 ) {
+    val sortedDevices = discoveredDevices.sortedByDescending { it.rssi }
+
     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(
-            items = discoveredDevices,
+            items = sortedDevices,
             key = { it.address }
         ) { device ->
             Card(modifier = Modifier.fillMaxWidth()) {
