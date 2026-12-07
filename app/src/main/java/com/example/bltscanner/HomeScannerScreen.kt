@@ -36,7 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.example.bltscanner.ui.theme.BltScannerTheme
 import com.example.bltscanner.utils.getRequiredBluetoothPermissions
 import com.example.bltscanner.utils.hasRequiredBluetoothPermissions
 
@@ -49,7 +51,8 @@ data class BleDeviceItem(
 @SuppressLint("MissingPermission")
 @Composable
 fun HomeScannerScreen(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDeviceClick: (BleDeviceItem) -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -93,12 +96,12 @@ fun HomeScannerScreen(
     var isScanning by remember { mutableStateOf(false) }
 
     DisposableEffect(hasPermissions, isScanningRequested, isBluetoothEnabled) {
-        if (!hasPermissions || !isScanningRequested || !isBluetoothEnabled || bluetoothAdapter == null) {
+        if (!hasPermissions || !isScanningRequested || !isBluetoothEnabled) {
             isScanning = false
             return@DisposableEffect onDispose {}
         }
 
-        val scanner = bluetoothAdapter.bluetoothLeScanner
+        val scanner = bluetoothAdapter?.bluetoothLeScanner
         if (scanner == null) {
             isScanning = false
             return@DisposableEffect onDispose {}
@@ -192,14 +195,18 @@ fun HomeScannerScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            BleDevices(discoveredDevices = discoveredDevices)
+            BleDevices(
+                discoveredDevices = discoveredDevices,
+                onDeviceClick = onDeviceClick
+            )
         }
     }
 }
 
 @Composable
 private fun BleDevices(
-    discoveredDevices: List<BleDeviceItem>
+    discoveredDevices: List<BleDeviceItem>,
+    onDeviceClick: (BleDeviceItem) -> Unit
 ) {
     val sortedDevices = discoveredDevices.sortedByDescending { it.rssi }
 
@@ -208,7 +215,10 @@ private fun BleDevices(
             items = sortedDevices,
             key = { it.address }
         ) { device ->
-            Card(modifier = Modifier.fillMaxWidth()) {
+            Card(
+                onClick = { onDeviceClick(device) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(text = device.name, fontWeight = FontWeight.Bold)
                     Text(
@@ -222,5 +232,20 @@ private fun BleDevices(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun BleDevicesPreview() {
+    BltScannerTheme {
+        BleDevices(
+            discoveredDevices = listOf(
+                BleDeviceItem("Smart Fitness Watch", "00:11:22:33:44:55", -52),
+                BleDeviceItem("Wireless Earbuds", "AA:BB:CC:DD:EE:FF", -68),
+                BleDeviceItem("Unknown Device", "12:34:56:78:90:AB", -85)
+            ),
+            onDeviceClick = {}
+        )
     }
 }
