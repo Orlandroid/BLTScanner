@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.ParcelUuid
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -41,12 +42,17 @@ import androidx.compose.ui.unit.dp
 import com.example.bltscanner.ui.theme.BltScannerTheme
 import com.example.bltscanner.utils.getRequiredBluetoothPermissions
 import com.example.bltscanner.utils.hasRequiredBluetoothPermissions
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class BleDeviceItem(
     val name: String,
     val address: String,
-    val rssi: Int
+    val rssi: Int,
+    val batteryLevel: Int? = null
 )
+
+private val BATTERY_SERVICE_UUID = ParcelUuid.fromString("0000180f-0000-1000-8000-00805f9b34fb")
 
 @SuppressLint("MissingPermission")
 @Composable
@@ -116,10 +122,18 @@ fun HomeScannerScreen(
                         "Unknown Device"
                     }
 
+                    val batteryData = result.scanRecord?.getServiceData(BATTERY_SERVICE_UUID)
+                    val battery = if (batteryData != null && batteryData.isNotEmpty()) {
+                        batteryData[0].toInt() and 0xFF
+                    } else {
+                        null
+                    }
+
                     val newItem = BleDeviceItem(
                         name = deviceName,
                         address = device.address ?: "N/A",
-                        rssi = result.rssi
+                        rssi = result.rssi,
+                        batteryLevel = battery
                     )
 
                     val index = discoveredDevices.indexOfFirst { it.address == newItem.address }
@@ -226,7 +240,7 @@ private fun BleDevices(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "RSSI: ${device.rssi} dBm",
+                        text = "RSSI: ${device.rssi} dBm" + if (device.batteryLevel != null) " • Battery: ${device.batteryLevel}%" else "",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -241,9 +255,9 @@ private fun BleDevicesPreview() {
     BltScannerTheme {
         BleDevices(
             discoveredDevices = listOf(
-                BleDeviceItem("Smart Fitness Watch", "00:11:22:33:44:55", -52),
-                BleDeviceItem("Wireless Earbuds", "AA:BB:CC:DD:EE:FF", -68),
-                BleDeviceItem("Unknown Device", "12:34:56:78:90:AB", -85)
+                BleDeviceItem("Smart Fitness Watch", "00:11:22:33:44:55", -52, 88),
+                BleDeviceItem("Wireless Earbuds", "AA:BB:CC:DD:EE:FF", -68, 45),
+                BleDeviceItem("Unknown Device", "12:34:56:78:90:AB", -85, null)
             ),
             onDeviceClick = {}
         )
