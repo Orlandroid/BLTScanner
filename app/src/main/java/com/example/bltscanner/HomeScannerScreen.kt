@@ -3,8 +3,6 @@ package com.example.bltscanner
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -27,9 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,13 +36,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bltscanner.ui.theme.BltScannerTheme
 import com.example.bltscanner.utils.getRequiredBluetoothPermissions
 import com.example.bltscanner.utils.hasRequiredBluetoothPermissions
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import com.example.bltscanner.viewmodel.ScannerViewModel
 import kotlinx.serialization.Serializable
-import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
 data class BleDeviceItem(
@@ -59,9 +55,11 @@ data class BleDeviceItem(
 @Composable
 fun HomeScannerScreen(
     modifier: Modifier = Modifier,
+    viewModel: ScannerViewModel = viewModel(),
     onDeviceClick: (BleDeviceItem) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsState()
 
     var hasPermissions by remember {
         mutableStateOf(context.hasRequiredBluetoothPermissions())
@@ -98,77 +96,17 @@ fun HomeScannerScreen(
         }
     }
 
-    val discoveredDevices = remember { mutableStateListOf<BleDeviceItem>() }
     var isScanningRequested by remember { mutableStateOf(true) }
-    var isScanning by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isScanning) {
-        if (!isScanning) return@LaunchedEffect
-        while (isActive) {
-            delay(2000L.milliseconds)
-            val now = System.currentTimeMillis()
-            val timeoutThreshold = 10000L
-            discoveredDevices.removeAll { (now - it.lastSeen) > timeoutThreshold }
-        }
-    }
 
     DisposableEffect(hasPermissions, isScanningRequested, isBluetoothEnabled) {
-        if (!hasPermissions || !isScanningRequested || !isBluetoothEnabled) {
-            isScanning = false
-            return@DisposableEffect onDispose {}
-        }
-
-        val scanner = bluetoothAdapter?.bluetoothLeScanner
-        if (scanner == null) {
-            isScanning = false
-            return@DisposableEffect onDispose {}
-        }
-
-        val scanCallback = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult?) {
-                result?.device?.let { device ->
-                    val deviceName = try {
-                        device.name ?: "Unknown Device"
-                    } catch (_: SecurityException) {
-                        "Unknown Device"
-                    }
-
-                    val newItem = BleDeviceItem(
-                        name = deviceName,
-                        address = device.address ?: "N/A",
-                        rssi = result.rssi,
-                        lastSeen = System.currentTimeMillis()
-                    )
-
-                    val index = discoveredDevices.indexOfFirst { it.address == newItem.address }
-                    if (index >= 0) {
-                        discoveredDevices[index] = newItem
-                    } else {
-                        discoveredDevices.add(newItem)
-                    }
-                }
-            }
-        }
-
-        try {
-            if (context.hasRequiredBluetoothPermissions() && bluetoothAdapter.isEnabled) {
-                scanner.startScan(scanCallback)
-                isScanning = true
-            }
-        } catch (_: SecurityException) {
-            isScanning = false
-        } catch (_: Exception) {
-            isScanning = false
+        if (hasPermissions && isScanningRequested && isBluetoothEnabled && bluetoothAdapter != null) {
+            viewModel.startScan(bluetoothAdapter)
+        } else {
+            viewModel.stopScan()
         }
 
         onDispose {
-            try {
-                if (context.hasRequiredBluetoothPermissions() && bluetoothAdapter.isEnabled) {
-                    scanner.stopScan(scanCallback)
-                }
-            } catch (_: Exception) {
-            }
-            isScanning = false
+            viewModel.stopScan()
         }
     }
 
@@ -202,7 +140,7 @@ fun HomeScannerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isScanning) "Scanning for devices..." else "Scan stopped",
+                    text = if (uiState.isScanning) "Scanning for devices..." else "Scan stopped",
                     style = MaterialTheme.typography.bodyLarge
                 )
 
@@ -214,7 +152,7 @@ fun HomeScannerScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             BleDevices(
-                discoveredDevices = discoveredDevices,
+                discoveredDevices = uiState.discoveredDevices,
                 onDeviceClick = onDeviceClick
             )
         }
