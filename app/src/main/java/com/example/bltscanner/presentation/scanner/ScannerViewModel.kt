@@ -1,9 +1,9 @@
-package com.example.bltscanner.viewmodel
+package com.example.bltscanner.presentation.scanner
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.bltscanner.BleDeviceItem
 import com.example.bltscanner.bluetooth.scanBleDevices
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,11 +15,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
-data class ScannerUiState(
-    val isScanning: Boolean = false,
-    val discoveredDevices: List<BleDeviceItem> = emptyList()
-)
-
+@SuppressLint("MissingPermission")
 class ScannerViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScannerUiState())
@@ -28,8 +24,28 @@ class ScannerViewModel : ViewModel() {
     private var scanJob: Job? = null
     private var cleanupJob: Job? = null
 
+    fun processIntent(intent: ScannerIntent, adapter: BluetoothAdapter? = null) {
+        when (intent) {
+            is ScannerIntent.PermissionsChanged -> {
+                _uiState.update { it.copy(hasPermissions = intent.granted) }
+                if (!intent.granted) stopScan()
+            }
+            is ScannerIntent.BluetoothStateChanged -> {
+                _uiState.update { it.copy(isBluetoothEnabled = intent.enabled) }
+                if (!intent.enabled) stopScan()
+            }
+            is ScannerIntent.ToggleScan -> {
+                if (_uiState.value.isScanning) {
+                    stopScan()
+                } else {
+                    startScan(adapter)
+                }
+            }
+        }
+    }
+
     fun startScan(bluetoothAdapter: BluetoothAdapter?) {
-        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled) return
+        if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled || !_uiState.value.hasPermissions) return
         if (_uiState.value.isScanning) return
 
         _uiState.update { it.copy(isScanning = true) }

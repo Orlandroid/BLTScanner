@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,19 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.bltscanner.model.BleDeviceItem
+import com.example.bltscanner.presentation.scanner.ScannerIntent
+import com.example.bltscanner.presentation.scanner.ScannerViewModel
 import com.example.bltscanner.ui.theme.BltScannerTheme
 import com.example.bltscanner.utils.getRequiredBluetoothPermissions
 import com.example.bltscanner.utils.hasRequiredBluetoothPermissions
-import com.example.bltscanner.viewmodel.ScannerViewModel
-import kotlinx.serialization.Serializable
-
-@Serializable
-data class BleDeviceItem(
-    val name: String,
-    val address: String,
-    val rssi: Int,
-    val lastSeen: Long = System.currentTimeMillis()
-)
 
 @SuppressLint("MissingPermission")
 @Composable
@@ -65,10 +59,15 @@ fun HomeScannerScreen(
         mutableStateOf(context.hasRequiredBluetoothPermissions())
     }
 
+    LaunchedEffect(hasPermissions) {
+        viewModel.processIntent(ScannerIntent.PermissionsChanged(hasPermissions))
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
         hasPermissions = context.hasRequiredBluetoothPermissions()
+        viewModel.processIntent(ScannerIntent.PermissionsChanged(hasPermissions))
     }
 
     val bluetoothManager = remember(context) {
@@ -80,11 +79,17 @@ fun HomeScannerScreen(
         mutableStateOf(bluetoothAdapter?.isEnabled == true)
     }
 
+    LaunchedEffect(isBluetoothEnabled) {
+        viewModel.processIntent(ScannerIntent.BluetoothStateChanged(isBluetoothEnabled))
+    }
+
     DisposableEffect(context) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
-                    isBluetoothEnabled = bluetoothAdapter?.isEnabled == true
+                    val enabled = bluetoothAdapter?.isEnabled == true
+                    isBluetoothEnabled = enabled
+                    viewModel.processIntent(ScannerIntent.BluetoothStateChanged(enabled))
                 }
             }
         }
@@ -96,10 +101,8 @@ fun HomeScannerScreen(
         }
     }
 
-    var isScanningRequested by remember { mutableStateOf(true) }
-
-    DisposableEffect(hasPermissions, isScanningRequested, isBluetoothEnabled) {
-        if (hasPermissions && isScanningRequested && isBluetoothEnabled && bluetoothAdapter != null) {
+    DisposableEffect(hasPermissions, isBluetoothEnabled) {
+        if (hasPermissions && isBluetoothEnabled) {
             viewModel.startScan(bluetoothAdapter)
         } else {
             viewModel.stopScan()
@@ -144,8 +147,8 @@ fun HomeScannerScreen(
                     style = MaterialTheme.typography.bodyLarge
                 )
 
-                Button(onClick = { isScanningRequested = !isScanningRequested }) {
-                    Text(if (isScanningRequested) "Stop Scan" else "Start Scan")
+                Button(onClick = { viewModel.processIntent(ScannerIntent.ToggleScan) }) {
+                    Text(if (uiState.isScanning) "Stop Scan" else "Start Scan")
                 }
             }
 
