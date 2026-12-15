@@ -37,7 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.bltscanner.model.BleDeviceItem
 import com.example.bltscanner.presentation.scanner.ScannerIntent
 import com.example.bltscanner.presentation.scanner.ScannerViewModel
@@ -49,7 +49,7 @@ import com.example.bltscanner.utils.hasRequiredBluetoothPermissions
 @Composable
 fun HomeScannerScreen(
     modifier: Modifier = Modifier,
-    viewModel: ScannerViewModel = viewModel(),
+    viewModel: ScannerViewModel = hiltViewModel(),
     onDeviceClick: (BleDeviceItem) -> Unit = {}
 ) {
     val context = LocalContext.current

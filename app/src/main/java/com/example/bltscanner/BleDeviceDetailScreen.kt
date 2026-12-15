@@ -1,8 +1,6 @@
 package com.example.bltscanner
 
 import android.annotation.SuppressLint
-import android.bluetooth.BluetoothManager
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,49 +32,42 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.bltscanner.model.BleConnectionState
 import com.example.bltscanner.model.BleDeviceItem
 import com.example.bltscanner.model.GattCharacteristicInfo
 import com.example.bltscanner.model.GattServiceInfo
+import com.example.bltscanner.presentation.detail.DetailIntent
 import com.example.bltscanner.presentation.detail.DetailViewModel
 import com.example.bltscanner.ui.theme.BltScannerTheme
 import java.util.Locale
 import kotlin.math.pow
 
-@SuppressLint("MissingPermission")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BleDeviceDetailScreen(
     device: BleDeviceItem,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: DetailViewModel = viewModel()
+    viewModel: DetailViewModel = hiltViewModel()
 ) {
-    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
 
-    val bluetoothManager = remember(context) {
-        context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-    }
-    val bluetoothAdapter = bluetoothManager?.adapter
-
     BackHandler {
-        viewModel.disconnect(context)
+        viewModel.processIntent(DetailIntent.Disconnect)
         onBackClick()
     }
 
     DisposableEffect(device.address) {
         onDispose {
-            viewModel.disconnect(context)
+            viewModel.processIntent(DetailIntent.Disconnect)
         }
     }
 
@@ -86,7 +77,7 @@ fun BleDeviceDetailScreen(
                 title = { Text(text = "Device Details") },
                 navigationIcon = {
                     TextButton(onClick = {
-                        viewModel.disconnect(context)
+                        viewModel.processIntent(DetailIntent.Disconnect)
                         onBackClick()
                     }) {
                         Text(
@@ -137,10 +128,10 @@ fun BleDeviceDetailScreen(
                     connectionState = uiState.connectionState,
                     isConnecting = uiState.isConnecting,
                     onConnectClick = {
-                        viewModel.connect(context, bluetoothAdapter, device.address)
+                        viewModel.processIntent(DetailIntent.Connect(device.address))
                     },
                     onDisconnectClick = {
-                        viewModel.disconnect(context)
+                        viewModel.processIntent(DetailIntent.Disconnect)
                     }
                 )
             }
@@ -227,7 +218,7 @@ fun BleDeviceDetailScreen(
                         service = service,
                         readValues = uiState.readValues,
                         onReadClick = { charInfo ->
-                            viewModel.readCharacteristic(context, charInfo)
+                            viewModel.processIntent(DetailIntent.ReadCharacteristic(charInfo))
                         }
                     )
                 }

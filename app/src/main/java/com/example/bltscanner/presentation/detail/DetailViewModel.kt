@@ -1,15 +1,16 @@
 package com.example.bltscanner.presentation.detail
 
-import android.annotation.SuppressLint
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
-import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresPermission
 import androidx.lifecycle.ViewModel
 import com.example.bltscanner.bluetooth.BleConstants
 import com.example.bltscanner.bluetooth.BleUtils
@@ -17,20 +18,43 @@ import com.example.bltscanner.model.BleConnectionState
 import com.example.bltscanner.model.GattCharacteristicInfo
 import com.example.bltscanner.model.GattServiceInfo
 import com.example.bltscanner.utils.hasRequiredBluetoothPermissions
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import javax.inject.Inject
 
-@SuppressLint("MissingPermission")
-class DetailViewModel : ViewModel() {
+
+@HiltViewModel
+class DetailViewModel @Inject constructor(
+    @param:ApplicationContext private val context: Context
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DetailUiState())
     val uiState: StateFlow<DetailUiState> = _uiState.asStateFlow()
 
     private var activeGatt: BluetoothGatt? = null
 
-    fun connect(context: Context, adapter: BluetoothAdapter?, address: String) {
+    private val bluetoothManager by lazy {
+        context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+    }
+    private val bluetoothAdapter: BluetoothAdapter?
+        get() = bluetoothManager?.adapter
+
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun processIntent(intent: DetailIntent) {
+        when (intent) {
+            is DetailIntent.Connect -> connect(intent.address)
+            is DetailIntent.Disconnect -> disconnect()
+            is DetailIntent.ReadCharacteristic -> readCharacteristic(intent.charInfo)
+        }
+    }
+
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun connect(address: String) {
+        val adapter = bluetoothAdapter
         if (adapter == null || !adapter.isEnabled || _uiState.value.isConnecting) return
 
         _uiState.update {
@@ -41,6 +65,7 @@ class DetailViewModel : ViewModel() {
         }
 
         val gattCallback = object : BluetoothGattCallback() {
+            @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
             override fun onConnectionStateChange(gatt: BluetoothGatt?, status: Int, newState: Int) {
                 Log.d("BLE_GATT", "onConnectionStateChange status: $status, newState: $newState")
                 when (newState) {
@@ -66,6 +91,7 @@ class DetailViewModel : ViewModel() {
                 }
             }
 
+            @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
             override fun onServicesDiscovered(gatt: BluetoothGatt?, status: Int) {
                 if (status == BluetoothGatt.GATT_SUCCESS && gatt != null) {
                     val serviceList = gatt.services.map { service ->
@@ -138,11 +164,8 @@ class DetailViewModel : ViewModel() {
         try {
             if (context.hasRequiredBluetoothPermissions()) {
                 val remoteDevice = adapter.getRemoteDevice(address)
-                val gattInstance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val gattInstance =
                     remoteDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
-                } else {
-                    remoteDevice.connectGatt(context, false, gattCallback)
-                }
                 activeGatt = gattInstance
             }
         } catch (e: Exception) {
@@ -151,7 +174,8 @@ class DetailViewModel : ViewModel() {
         }
     }
 
-    fun readCharacteristic(context: Context, charInfo: GattCharacteristicInfo) {
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun readCharacteristic(charInfo: GattCharacteristicInfo) {
         try {
             if (context.hasRequiredBluetoothPermissions()) {
                 activeGatt?.readCharacteristic(charInfo.rawCharacteristic)
@@ -161,7 +185,8 @@ class DetailViewModel : ViewModel() {
         }
     }
 
-    fun disconnect(context: Context) {
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    fun disconnect() {
         try {
             if (context.hasRequiredBluetoothPermissions()) {
                 activeGatt?.disconnect()
@@ -184,6 +209,7 @@ class DetailViewModel : ViewModel() {
         }
     }
 
+    @RequiresPermission(Manifest.permission.BLUETOOTH_CONNECT)
     override fun onCleared() {
         super.onCleared()
         try {
