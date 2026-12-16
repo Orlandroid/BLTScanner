@@ -3,13 +3,16 @@ package com.example.bltscanner.presentation.scanner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bltscanner.domain.repository.BleScannerRepository
+import com.example.bltscanner.domain.repository.BluetoothStateRepository
 import com.example.bltscanner.model.BleDeviceItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -22,32 +25,49 @@ data class ScannerUiState(
 
 sealed interface ScannerIntent {
     data class PermissionsChanged(val granted: Boolean) : ScannerIntent
-    data class BluetoothStateChanged(val enabled: Boolean) : ScannerIntent
     object ToggleScan : ScannerIntent
 }
 
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
-    private val scannerRepository: BleScannerRepository
+    private val scannerRepository: BleScannerRepository,
+    private val bluetoothStateRepository: BluetoothStateRepository
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ScannerUiState())
-    val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
+    private val _isScanning = MutableStateFlow(false)
+    private val _hasPermissions = MutableStateFlow(false)
+    private val _discoveredDevices = MutableStateFlow<List<BleDeviceItem>>(emptyList())
 
     private var scanJob: Job? = null
+
+    val uiState: StateFlow<ScannerUiState> = combine(
+        _isScanning,
+        bluetoothStateRepository.isBluetoothEnabled.onEach { isEnabled ->
+            if (!isEnabled) stopScan()
+        },
+        _hasPermissions,
+        _discoveredDevices
+    ) { isScanning, isBluetoothEnabled, hasPermissions, discoveredDevices ->
+        ScannerUiState(
+            isScanning = isScanning && isBluetoothEnabled && hasPermissions,
+            isBluetoothEnabled = isBluetoothEnabled,
+            hasPermissions = hasPermissions,
+            discoveredDevices = discoveredDevices
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ScannerUiState()
+    )
 
     fun processIntent(intent: ScannerIntent) {
         when (intent) {
             is ScannerIntent.PermissionsChanged -> {
-                _uiState.update { it.copy(hasPermissions = intent.granted) }
+                _hasPermissions.value = intent.granted
                 if (!intent.granted) stopScan()
             }
-            is ScannerIntent.BluetoothStateChanged -> {
-                _uiState.update { it.copy(isBluetoothEnabled = intent.enabled) }
-                if (!intent.enabled) stopScan()
-            }
             is ScannerIntent.ToggleScan -> {
-                if (_uiState.value.isScanning) {
+                if (_isScanning.value) {
                     stopScan()
                 } else {
                     startScan()
@@ -57,13 +77,13 @@ class ScannerViewModel @Inject constructor(
     }
 
     fun startScan() {
-        if (!_uiState.value.hasPermissions || !_uiState.value.isBluetoothEnabled || _uiState.value.isScanning) return
+        if (!_hasPermissions.value || !uiState.value.isBluetoothEnabled || _isScanning.value) return
 
-        _uiState.update { it.copy(isScanning = true) }
+        _isScanning.value = true
 
         scanJob = viewModelScope.launch {
             scannerRepository.scanBleDevices().collect { devices ->
-                _uiState.update { it.copy(discoveredDevices = devices) }
+                _discoveredDevices.value = devices
             }
         }
     }
@@ -71,7 +91,9 @@ class ScannerViewModel @Inject constructor(
     fun stopScan() {
         scanJob?.cancel()
         scanJob = null
-        _uiState.update { it.copy(isScanning = false) }
+        _isScanning.value = false
     }
 }
+
+
 
