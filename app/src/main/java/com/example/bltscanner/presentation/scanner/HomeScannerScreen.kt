@@ -10,6 +10,7 @@ import android.content.IntentFilter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -113,6 +114,27 @@ fun HomeScannerScreen(
         }
     }
 
+    HomeScannerScreenContent(
+        uiState = uiState,
+        hasPermissions = hasPermissions,
+        isBluetoothEnabled = isBluetoothEnabled,
+        onRequestPermissions = { permissionLauncher.launch(getRequiredBluetoothPermissions()) },
+        onToggleScan = { viewModel.processIntent(ScannerIntent.ToggleScan) },
+        onDeviceClick = onDeviceClick,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun HomeScannerScreenContent(
+    uiState: ScannerUiState,
+    hasPermissions: Boolean,
+    isBluetoothEnabled: Boolean,
+    onRequestPermissions: () -> Unit,
+    onToggleScan: () -> Unit,
+    onDeviceClick: (BleDeviceItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -126,96 +148,179 @@ fun HomeScannerScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        if (!hasPermissions) {
-            Button(onClick = { permissionLauncher.launch(getRequiredBluetoothPermissions()) }) {
-                Text(stringResource(R.string.grant_permissions))
+        when {
+            !hasPermissions -> {
+                PermissionRequestBanner(onRequestPermissions = onRequestPermissions)
             }
-        } else if (!isBluetoothEnabled) {
-            Text(
-                text = stringResource(R.string.bluetooth_disabled_warning),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.error
-            )
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (uiState.isScanning) {
-                        stringResource(R.string.scanning_devices)
-                    } else {
-                        stringResource(R.string.scan_stopped)
-                    },
-                    style = MaterialTheme.typography.bodyLarge
+            !isBluetoothEnabled -> {
+                BluetoothDisabledBanner()
+            }
+            else -> {
+                ScanHeaderSection(
+                    isScanning = uiState.isScanning,
+                    onToggleScan = onToggleScan
                 )
 
-                Button(onClick = { viewModel.processIntent(ScannerIntent.ToggleScan) }) {
-                    Text(
-                        if (uiState.isScanning) {
-                            stringResource(R.string.stop_scan)
-                        } else {
-                            stringResource(R.string.start_scan)
-                        }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                if (uiState.discoveredDevices.isEmpty()) {
+                    EmptyDevicesState()
+                } else {
+                    BleDeviceList(
+                        discoveredDevices = uiState.discoveredDevices,
+                        onDeviceClick = onDeviceClick
                     )
                 }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(16.dp))
+@Composable
+private fun PermissionRequestBanner(
+    onRequestPermissions: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onRequestPermissions,
+        modifier = modifier
+    ) {
+        Text(stringResource(R.string.grant_permissions))
+    }
+}
 
-            BleDevices(
-                discoveredDevices = uiState.discoveredDevices,
-                onDeviceClick = onDeviceClick
+@Composable
+private fun BluetoothDisabledBanner(
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = stringResource(R.string.bluetooth_disabled_warning),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.error,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun ScanHeaderSection(
+    isScanning: Boolean,
+    onToggleScan: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (isScanning) {
+                stringResource(R.string.scanning_devices)
+            } else {
+                stringResource(R.string.scan_stopped)
+            },
+            style = MaterialTheme.typography.bodyLarge
+        )
+
+        Button(onClick = onToggleScan) {
+            Text(
+                if (isScanning) {
+                    stringResource(R.string.stop_scan)
+                } else {
+                    stringResource(R.string.start_scan)
+                }
             )
         }
     }
 }
 
 @Composable
-private fun BleDevices(
-    discoveredDevices: List<BleDeviceItem>,
-    onDeviceClick: (BleDeviceItem) -> Unit
+private fun EmptyDevicesState(
+    modifier: Modifier = Modifier
 ) {
-    val sortedDevices = discoveredDevices.sortedByDescending { it.rssi }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(R.string.no_devices_found),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.outline
+        )
+    }
+}
 
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+@Composable
+private fun BleDeviceList(
+    discoveredDevices: List<BleDeviceItem>,
+    onDeviceClick: (BleDeviceItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sortedDevices = remember(discoveredDevices) {
+        discoveredDevices.sortedByDescending { it.rssi }
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         items(
             items = sortedDevices,
             key = { it.address }
         ) { device ->
-            Card(
-                onClick = { onDeviceClick(device) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(text = device.name, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = stringResource(R.string.device_address, device.address),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = stringResource(R.string.device_rssi, device.rssi),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
+            BleDeviceCard(
+                device = device,
+                onClick = { onDeviceClick(device) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun BleDeviceCard(
+    device: BleDeviceItem,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(text = device.name, fontWeight = FontWeight.Bold)
+            Text(
+                text = stringResource(R.string.device_address, device.address),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = stringResource(R.string.device_rssi, device.rssi),
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }
 
 @Preview(showBackground = true, showSystemUi = true)
 @Composable
-private fun BleDevicesPreview() {
+private fun HomeScannerScreenContentPreview() {
     BltScannerTheme {
-        BleDevices(
-            discoveredDevices = listOf(
-                BleDeviceItem("Smart Fitness Watch", "00:11:22:33:44:55", -52),
-                BleDeviceItem("Wireless Earbuds", "AA:BB:CC:DD:EE:FF", -68),
-                BleDeviceItem("Unknown Device", "12:34:56:78:90:AB", -85)
+        HomeScannerScreenContent(
+            uiState = ScannerUiState(
+                isScanning = true,
+                discoveredDevices = listOf(
+                    BleDeviceItem("Smart Fitness Watch", "00:11:22:33:44:55", -52),
+                    BleDeviceItem("Wireless Earbuds", "AA:BB:CC:DD:EE:FF", -68),
+                    BleDeviceItem("Unknown Device", "12:34:56:78:90:AB", -85)
+                )
             ),
+            hasPermissions = true,
+            isBluetoothEnabled = true,
+            onRequestPermissions = {},
+            onToggleScan = {},
             onDeviceClick = {}
         )
     }
 }
+
 
