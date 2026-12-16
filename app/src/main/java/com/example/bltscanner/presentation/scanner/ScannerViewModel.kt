@@ -3,6 +3,7 @@ package com.example.bltscanner.presentation.scanner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bltscanner.domain.repository.BleScannerRepository
+import com.example.bltscanner.model.BleDeviceItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class ScannerUiState(
+    val isScanning: Boolean = false,
+    val isBluetoothEnabled: Boolean = true,
+    val hasPermissions: Boolean = false,
+    val discoveredDevices: List<BleDeviceItem> = emptyList()
+)
+
+sealed interface ScannerIntent {
+    data class PermissionsChanged(val granted: Boolean) : ScannerIntent
+    data class BluetoothStateChanged(val enabled: Boolean) : ScannerIntent
+    object ToggleScan : ScannerIntent
+}
 
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
@@ -60,3 +74,4 @@ class ScannerViewModel @Inject constructor(
         _uiState.update { it.copy(isScanning = false) }
     }
 }
+

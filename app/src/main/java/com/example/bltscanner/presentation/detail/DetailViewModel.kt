@@ -6,6 +6,7 @@ import com.example.bltscanner.domain.repository.GattEvent
 import com.example.bltscanner.domain.repository.GattRepository
 import com.example.bltscanner.model.BleConnectionState
 import com.example.bltscanner.model.GattCharacteristicInfo
+import com.example.bltscanner.model.GattServiceInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class DetailUiState(
+    val connectionState: BleConnectionState = BleConnectionState.DISCONNECTED,
+    val batteryLevel: Int? = null,
+    val discoveredServices: List<GattServiceInfo> = emptyList(),
+    val readValues: Map<String, String> = emptyMap(),
+    val isConnecting: Boolean = false
+)
+
+sealed interface DetailIntent {
+    data class Connect(val address: String) : DetailIntent
+    object Disconnect : DetailIntent
+    data class ReadCharacteristic(val charInfo: GattCharacteristicInfo) : DetailIntent
+}
 
 @HiltViewModel
 class DetailViewModel @Inject constructor(
@@ -90,4 +105,5 @@ class DetailViewModel @Inject constructor(
         disconnect()
     }
 }
+
 
