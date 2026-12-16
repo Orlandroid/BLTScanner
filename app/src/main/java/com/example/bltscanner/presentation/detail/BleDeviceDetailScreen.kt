@@ -1,6 +1,5 @@
-package com.example.bltscanner
+package com.example.bltscanner.presentation.detail
 
-import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,8 +42,6 @@ import com.example.bltscanner.model.BleConnectionState
 import com.example.bltscanner.model.BleDeviceItem
 import com.example.bltscanner.model.GattCharacteristicInfo
 import com.example.bltscanner.model.GattServiceInfo
-import com.example.bltscanner.presentation.detail.DetailIntent
-import com.example.bltscanner.presentation.detail.DetailViewModel
 import com.example.bltscanner.ui.theme.BltScannerTheme
 import java.util.Locale
 import kotlin.math.pow

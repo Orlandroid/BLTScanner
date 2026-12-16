@@ -1,4 +1,4 @@
-package com.example.bltscanner
+package com.example.bltscanner.presentation.scanner
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
@@ -39,8 +39,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.bltscanner.model.BleDeviceItem
-import com.example.bltscanner.presentation.scanner.ScannerIntent
-import com.example.bltscanner.presentation.scanner.ScannerViewModel
 import com.example.bltscanner.ui.theme.BltScannerTheme
 import com.example.bltscanner.utils.getRequiredBluetoothPermissions
 import com.example.bltscanner.utils.hasRequiredBluetoothPermissions
@@ -103,7 +101,7 @@ fun HomeScannerScreen(
 
     DisposableEffect(hasPermissions, isBluetoothEnabled) {
         if (hasPermissions && isBluetoothEnabled) {
-            viewModel.startScan(bluetoothAdapter)
+            viewModel.startScan()
         } else {
             viewModel.stopScan()
         }
