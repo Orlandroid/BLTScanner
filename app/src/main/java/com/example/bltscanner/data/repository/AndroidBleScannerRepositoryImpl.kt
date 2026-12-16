@@ -1,12 +1,14 @@
 package com.example.bltscanner.data.repository
 
 import android.annotation.SuppressLint
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
 import android.util.Log
 import com.example.bltscanner.bluetooth.BluetoothAdapterProvider
-import com.example.bltscanner.bluetooth.scanBleDevices
 import com.example.bltscanner.domain.repository.BleScannerRepository
 import com.example.bltscanner.model.BleDeviceItem
 import com.example.bltscanner.utils.PermissionChecker
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -26,8 +28,10 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
 
     override fun scanBleDevices(): Flow<List<BleDeviceItem>> {
         val adapter = bluetoothAdapterProvider.getAdapter()
-        if (adapter == null || !adapter.isEnabled || !permissionChecker.hasBluetoothPermissions()) {
-            Log.w("BleScannerRepo", "Cannot scan: Bluetooth unavailable or permissions missing")
+        val scanner = adapter?.bluetoothLeScanner
+
+        if (adapter == null || !adapter.isEnabled || scanner == null || !permissionChecker.hasBluetoothPermissions()) {
+            Log.w("BleScannerRepo", "Cannot scan: Bluetooth unavailable, scanner null, or permissions missing")
             return emptyFlow()
         }
 
@@ -40,22 +44,58 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
                     val now = System.currentTimeMillis()
                     val hasChanged = deviceList.removeAll { (now - it.lastSeen) > 10000L }
                     if (hasChanged) {
-                        send(deviceList.toList())
+                        trySend(deviceList.toList())
                     }
                 }
             }
 
-            adapter.scanBleDevices().collect { newItem ->
-                val index = deviceList.indexOfFirst { it.address == newItem.address }
-                if (index >= 0) {
-                    deviceList[index] = newItem
-                } else {
-                    deviceList.add(newItem)
+            val scanCallback = object : ScanCallback() {
+                override fun onScanResult(callbackType: Int, result: ScanResult?) {
+                    result?.device?.let { device ->
+                        val deviceName = try {
+                            device.name ?: "Unknown Device"
+                        } catch (_: SecurityException) {
+                            "Unknown Device"
+                        }
+
+                        val newItem = BleDeviceItem(
+                            name = deviceName,
+                            address = device.address ?: "N/A",
+                            rssi = result.rssi,
+                            lastSeen = System.currentTimeMillis()
+                        )
+
+                        val index = deviceList.indexOfFirst { it.address == newItem.address }
+                        if (index >= 0) {
+                            deviceList[index] = newItem
+                        } else {
+                            deviceList.add(newItem)
+                        }
+                        trySend(deviceList.toList())
+                    }
                 }
-                send(deviceList.toList())
+
+                override fun onScanFailed(errorCode: Int) {
+                    Log.e("BleScannerRepo", "BLE Scan failed with error code: $errorCode")
+                }
             }
 
-            cleanupJob.cancel()
+            try {
+                scanner.startScan(scanCallback)
+            } catch (e: Exception) {
+                Log.e("BleScannerRepo", "Failed to start BLE scan", e)
+                close(e)
+            }
+
+            awaitClose {
+                cleanupJob.cancel()
+                try {
+                    scanner.stopScan(scanCallback)
+                } catch (e: Exception) {
+                    Log.e("BleScannerRepo", "Failed to stop BLE scan", e)
+                }
+            }
         }
     }
 }
+
