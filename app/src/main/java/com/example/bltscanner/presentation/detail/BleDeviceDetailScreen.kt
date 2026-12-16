@@ -48,8 +48,6 @@ import com.example.bltscanner.ui.theme.BltScannerTheme
 import java.util.Locale
 import kotlin.math.pow
 
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BleDeviceDetailScreen(
     device: BleDeviceItem,
@@ -70,15 +68,43 @@ fun BleDeviceDetailScreen(
         }
     }
 
+    BleDeviceDetailScreenContent(
+        device = device,
+        uiState = uiState,
+        onBackClick = {
+            viewModel.processIntent(DetailIntent.Disconnect)
+            onBackClick()
+        },
+        onConnectClick = { address ->
+            viewModel.processIntent(DetailIntent.Connect(address))
+        },
+        onDisconnectClick = {
+            viewModel.processIntent(DetailIntent.Disconnect)
+        },
+        onReadClick = { charInfo ->
+            viewModel.processIntent(DetailIntent.ReadCharacteristic(charInfo))
+        },
+        modifier = modifier
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BleDeviceDetailScreenContent(
+    device: BleDeviceItem,
+    uiState: DetailUiState,
+    onBackClick: () -> Unit,
+    onConnectClick: (String) -> Unit,
+    onDisconnectClick: () -> Unit,
+    onReadClick: (GattCharacteristicInfo) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(text = stringResource(R.string.device_details_title)) },
                 navigationIcon = {
-                    TextButton(onClick = {
-                        viewModel.processIntent(DetailIntent.Disconnect)
-                        onBackClick()
-                    }) {
+                    TextButton(onClick = onBackClick) {
                         Text(
                             text = stringResource(R.string.back_button),
                             style = MaterialTheme.typography.titleMedium
@@ -97,112 +123,29 @@ fun BleDeviceDetailScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = device.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.mac_address_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.outline
-                        )
-                        Text(
-                            text = device.address,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
+                DeviceInfoCard(
+                    name = device.name,
+                    address = device.address
+                )
             }
 
             item {
                 ConnectionStatusCard(
                     connectionState = uiState.connectionState,
                     isConnecting = uiState.isConnecting,
-                    onConnectClick = {
-                        viewModel.processIntent(DetailIntent.Connect(device.address))
-                    },
-                    onDisconnectClick = {
-                        viewModel.processIntent(DetailIntent.Disconnect)
-                    }
+                    onConnectClick = { onConnectClick(device.address) },
+                    onDisconnectClick = onDisconnectClick
                 )
             }
 
             uiState.batteryLevel?.let { level ->
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = stringResource(R.string.battery_info_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            DetailRow(
-                                label = stringResource(R.string.battery_level_label),
-                                value = stringResource(R.string.battery_level_value, level)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { level / 100f },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                    BatteryInfoCard(level = level)
                 }
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = stringResource(R.string.signal_info_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        DetailRow(
-                            label = stringResource(R.string.signal_strength_label),
-                            value = stringResource(R.string.signal_strength_value, device.rssi)
-                        )
-
-                        val signalQuality = when {
-                            device.rssi >= -60 -> stringResource(R.string.signal_quality_strong)
-                            device.rssi >= -80 -> stringResource(R.string.signal_quality_medium)
-                            else -> stringResource(R.string.signal_quality_weak)
-                        }
-                        DetailRow(
-                            label = stringResource(R.string.signal_quality_label),
-                            value = signalQuality
-                        )
-
-                        val estimatedDistanceMeters = calculateDistance(device.rssi)
-                        val distanceText = String.format(
-                            Locale.US,
-                            "%.2f m (~%.1f ft)",
-                            estimatedDistanceMeters,
-                            estimatedDistanceMeters * 3.28084
-                        )
-                        DetailRow(
-                            label = stringResource(R.string.estimated_distance_label),
-                            value = distanceText
-                        )
-                    }
-                }
+                SignalInfoCard(rssi = device.rssi)
             }
 
             if (uiState.discoveredServices.isNotEmpty()) {
@@ -219,12 +162,117 @@ fun BleDeviceDetailScreen(
                     GattServiceCard(
                         service = service,
                         readValues = uiState.readValues,
-                        onReadClick = { charInfo ->
-                            viewModel.processIntent(DetailIntent.ReadCharacteristic(charInfo))
-                        }
+                        onReadClick = onReadClick
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DeviceInfoCard(
+    name: String,
+    address: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.mac_address_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.outline
+            )
+            Text(
+                text = address,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatteryInfoCard(
+    level: Int,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.battery_info_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            DetailRow(
+                label = stringResource(R.string.battery_level_label),
+                value = stringResource(R.string.battery_level_value, level)
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { level / 100f },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun SignalInfoCard(
+    rssi: Int,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.signal_info_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            DetailRow(
+                label = stringResource(R.string.signal_strength_label),
+                value = stringResource(R.string.signal_strength_value, rssi)
+            )
+
+            val signalQuality = when {
+                rssi >= -60 -> stringResource(R.string.signal_quality_strong)
+                rssi >= -80 -> stringResource(R.string.signal_quality_medium)
+                else -> stringResource(R.string.signal_quality_weak)
+            }
+            DetailRow(
+                label = stringResource(R.string.signal_quality_label),
+                value = signalQuality
+            )
+
+            val estimatedDistanceMeters = calculateDistance(rssi)
+            val distanceText = String.format(
+                Locale.US,
+                "%.2f m (~%.1f ft)",
+                estimatedDistanceMeters,
+                estimatedDistanceMeters * 3.28084
+            )
+            DetailRow(
+                label = stringResource(R.string.estimated_distance_label),
+                value = distanceText
+            )
         }
     }
 }
@@ -273,7 +321,7 @@ private fun GattServiceCard(
 private fun GattCharacteristicRow(
     charInfo: GattCharacteristicInfo,
     readValue: String?,
-    onReadClick: () -> Unit
+    onReadClick: (GattCharacteristicInfo) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -301,7 +349,7 @@ private fun GattCharacteristicRow(
 
             if (charInfo.canRead) {
                 OutlinedButton(
-                    onClick = onReadClick,
+                    onClick = { onReadClick(charInfo) },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
                     Text(stringResource(R.string.read), style = MaterialTheme.typography.labelSmall)
@@ -425,14 +473,22 @@ private fun calculateDistance(rssi: Int, txPowerAt1m: Int = -59): Double {
 @Composable
 private fun BleDeviceDetailScreenPreview() {
     BltScannerTheme {
-        BleDeviceDetailScreen(
+        BleDeviceDetailScreenContent(
             device = BleDeviceItem(
                 name = "Smart Fitness Watch",
                 address = "00:11:22:33:44:55",
                 rssi = -55
             ),
-            onBackClick = {}
+            uiState = DetailUiState(
+                connectionState = BleConnectionState.CONNECTED,
+                batteryLevel = 85
+            ),
+            onBackClick = {},
+            onConnectClick = {},
+            onDisconnectClick = {},
+            onReadClick = {}
         )
     }
 }
+
 
