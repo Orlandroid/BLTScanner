@@ -34,10 +34,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.bltscanner.R
 import com.example.bltscanner.model.BleConnectionState
 import com.example.bltscanner.model.BleDeviceItem
 import com.example.bltscanner.model.GattCharacteristicInfo
@@ -71,14 +73,14 @@ fun BleDeviceDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(text = "Device Details") },
+                title = { Text(text = stringResource(R.string.device_details_title)) },
                 navigationIcon = {
                     TextButton(onClick = {
                         viewModel.processIntent(DetailIntent.Disconnect)
                         onBackClick()
                     }) {
                         Text(
-                            text = "← Back",
+                            text = stringResource(R.string.back_button),
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
@@ -107,7 +109,7 @@ fun BleDeviceDetailScreen(
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "MAC Address",
+                            text = stringResource(R.string.mac_address_label),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -141,12 +143,15 @@ fun BleDeviceDetailScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Battery Information",
+                                text = stringResource(R.string.battery_info_title),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(12.dp))
-                            DetailRow(label = "Battery Level", value = "$level%")
+                            DetailRow(
+                                label = stringResource(R.string.battery_level_label),
+                                value = stringResource(R.string.battery_level_value, level)
+                            )
                             Spacer(modifier = Modifier.height(8.dp))
                             LinearProgressIndicator(
                                 progress = { level / 100f },
@@ -164,24 +169,24 @@ fun BleDeviceDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "Signal Information",
+                            text = stringResource(R.string.signal_info_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(12.dp))
 
                         DetailRow(
-                            label = "Signal Strength (RSSI)",
-                            value = "${device.rssi} dBm"
+                            label = stringResource(R.string.signal_strength_label),
+                            value = stringResource(R.string.signal_strength_value, device.rssi)
                         )
 
                         val signalQuality = when {
-                            device.rssi >= -60 -> "Strong Signal (Very Close)"
-                            device.rssi >= -80 -> "Medium Signal (Nearby)"
-                            else -> "Weak Signal (Far away)"
+                            device.rssi >= -60 -> stringResource(R.string.signal_quality_strong)
+                            device.rssi >= -80 -> stringResource(R.string.signal_quality_medium)
+                            else -> stringResource(R.string.signal_quality_weak)
                         }
                         DetailRow(
-                            label = "Signal Quality",
+                            label = stringResource(R.string.signal_quality_label),
                             value = signalQuality
                         )
 
@@ -193,7 +198,7 @@ fun BleDeviceDetailScreen(
                             estimatedDistanceMeters * 3.28084
                         )
                         DetailRow(
-                            label = "Estimated Distance",
+                            label = stringResource(R.string.estimated_distance_label),
                             value = distanceText
                         )
                     }
@@ -203,7 +208,7 @@ fun BleDeviceDetailScreen(
             if (uiState.discoveredServices.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Discovered GATT Services (${uiState.discoveredServices.size})",
+                        text = stringResource(R.string.discovered_services_title, uiState.discoveredServices.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 8.dp)
@@ -243,7 +248,7 @@ private fun GattServiceCard(
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = "UUID: ${service.uuid}",
+                text = stringResource(R.string.uuid_label, service.uuid),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline
             )
@@ -288,7 +293,7 @@ private fun GattCharacteristicRow(
                     color = MaterialTheme.colorScheme.outline
                 )
                 Text(
-                    text = "Properties: ${charInfo.properties}",
+                    text = stringResource(R.string.properties_label, charInfo.properties),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.secondary
                 )
@@ -299,7 +304,7 @@ private fun GattCharacteristicRow(
                     onClick = onReadClick,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                 ) {
-                    Text("Read", style = MaterialTheme.typography.labelSmall)
+                    Text(stringResource(R.string.read), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -312,7 +317,7 @@ private fun GattCharacteristicRow(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Value: $valStr",
+                    text = stringResource(R.string.value_label, valStr),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(6.dp)
                 )
@@ -341,7 +346,7 @@ private fun ConnectionStatusCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                text = "Connection Status",
+                text = stringResource(R.string.connection_status_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -357,7 +362,7 @@ private fun ConnectionStatusCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = connectionState.label,
+                        text = stringResource(connectionState.labelResId),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = textColor
@@ -373,11 +378,11 @@ private fun ConnectionStatusCard(
             ) {
                 if (connectionState == BleConnectionState.DISCONNECTED && !isConnecting) {
                     Button(onClick = onConnectClick) {
-                        Text("Connect")
+                        Text(stringResource(R.string.connect))
                     }
                 } else {
                     OutlinedButton(onClick = onDisconnectClick) {
-                        Text("Disconnect")
+                        Text(stringResource(R.string.disconnect))
                     }
                 }
             }
@@ -430,3 +435,4 @@ private fun BleDeviceDetailScreenPreview() {
         )
     }
 }
+

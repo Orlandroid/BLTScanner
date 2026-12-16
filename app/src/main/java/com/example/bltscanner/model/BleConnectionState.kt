@@ -1,9 +1,14 @@
 package com.example.bltscanner.model
 
+import androidx.annotation.StringRes
+import com.example.bltscanner.R
+
 enum class BleConnectionState(
-    val label: String
+    @param:StringRes val labelResId: Int
 ) {
-    CONNECTING("Connecting"),
-    CONNECTED("Connected"),
-    DISCONNECTED("Disconnected")
+    CONNECTING(R.string.connection_state_connecting),
+    CONNECTED(R.string.connection_state_connected),
+    DISCONNECTED(R.string.connection_state_disconnected)
 }
+
+

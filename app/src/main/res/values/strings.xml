@@ -1,3 +1,43 @@
 <resources>
     <string name="app_name">BltScanner</string>
+
+    <!-- Home Scanner Screen -->
+    <string name="scanner_title">BLE Scanner</string>
+    <string name="grant_permissions">Grant Permissions</string>
+    <string name="bluetooth_disabled_warning">Bluetooth is turned OFF. Please turn on Bluetooth to scan.</string>
+    <string name="scanning_devices">Scanning for devices…</string>
+    <string name="scan_stopped">Scan stopped</string>
+    <string name="start_scan">Start Scan</string>
+    <string name="stop_scan">Stop Scan</string>
+    <string name="device_address">Address: %1$s</string>
+    <string name="device_rssi">RSSI: %1$d dBm</string>
+
+    <!-- Device Details Screen -->
+    <string name="device_details_title">Device Details</string>
+    <string name="back_button">← Back</string>
+    <string name="mac_address_label">MAC Address</string>
+    <string name="connection_status_title">Connection Status</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="battery_info_title">Battery Information</string>
+    <string name="battery_level_label">Battery Level</string>
+    <string name="battery_level_value">%1$d%%</string>
+    <string name="signal_info_title">Signal Information</string>
+    <string name="signal_strength_label">Signal Strength (RSSI)</string>
+    <string name="signal_strength_value">%1$d dBm</string>
+    <string name="signal_quality_label">Signal Quality</string>
+    <string name="signal_quality_strong">Strong Signal (Very Close)</string>
+    <string name="signal_quality_medium">Medium Signal (Nearby)</string>
+    <string name="signal_quality_weak">Weak Signal (Far away)</string>
+    <string name="estimated_distance_label">Estimated Distance</string>
+    <string name="discovered_services_title">Discovered GATT Services (%1$d)</string>
+    <string name="uuid_label">UUID: %1$s</string>
+    <string name="properties_label">Properties: %1$s</string>
+    <string name="read">Read</string>
+    <string name="value_label">Value: %1$s</string>
+
+    <!-- Connection States -->
+    <string name="connection_state_connecting">Connecting</string>
+    <string name="connection_state_connected">Connected</string>
+    <string name="connection_state_disconnected">Disconnected</string>
 </resources>

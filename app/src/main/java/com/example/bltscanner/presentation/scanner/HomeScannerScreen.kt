@@ -34,10 +34,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.bltscanner.R
 import com.example.bltscanner.model.BleDeviceItem
 import com.example.bltscanner.ui.theme.BltScannerTheme
 import com.example.bltscanner.utils.getRequiredBluetoothPermissions
@@ -117,7 +119,7 @@ fun HomeScannerScreen(
             .padding(16.dp)
     ) {
         Text(
-            text = "BLE Scanner",
+            text = stringResource(R.string.scanner_title),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold
         )
@@ -126,11 +128,11 @@ fun HomeScannerScreen(
 
         if (!hasPermissions) {
             Button(onClick = { permissionLauncher.launch(getRequiredBluetoothPermissions()) }) {
-                Text("Grant Permissions")
+                Text(stringResource(R.string.grant_permissions))
             }
         } else if (!isBluetoothEnabled) {
             Text(
-                text = "Bluetooth is turned OFF. Please turn on Bluetooth to scan.",
+                text = stringResource(R.string.bluetooth_disabled_warning),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.error
             )
@@ -141,12 +143,22 @@ fun HomeScannerScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (uiState.isScanning) "Scanning for devices..." else "Scan stopped",
+                    text = if (uiState.isScanning) {
+                        stringResource(R.string.scanning_devices)
+                    } else {
+                        stringResource(R.string.scan_stopped)
+                    },
                     style = MaterialTheme.typography.bodyLarge
                 )
 
                 Button(onClick = { viewModel.processIntent(ScannerIntent.ToggleScan) }) {
-                    Text(if (uiState.isScanning) "Stop Scan" else "Start Scan")
+                    Text(
+                        if (uiState.isScanning) {
+                            stringResource(R.string.stop_scan)
+                        } else {
+                            stringResource(R.string.start_scan)
+                        }
+                    )
                 }
             }
 
@@ -179,11 +191,11 @@ private fun BleDevices(
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(text = device.name, fontWeight = FontWeight.Bold)
                     Text(
-                        text = "Address: ${device.address}",
+                        text = stringResource(R.string.device_address, device.address),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "RSSI: ${device.rssi} dBm",
+                        text = stringResource(R.string.device_rssi, device.rssi),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -206,3 +218,4 @@ private fun BleDevicesPreview() {
         )
     }
 }
+
