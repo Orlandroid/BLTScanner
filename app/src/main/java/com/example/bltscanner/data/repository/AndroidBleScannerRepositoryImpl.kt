@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.milliseconds
@@ -36,15 +38,21 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
         }
 
         return channelFlow {
+            val listMutex = Mutex()
             val deviceList = mutableListOf<BleDeviceItem>()
 
             val cleanupJob = launch {
                 while (isActive) {
                     delay(2000L.milliseconds)
                     val now = System.currentTimeMillis()
-                    val hasChanged = deviceList.removeAll { (now - it.lastSeen) > 10000L }
-                    if (hasChanged) {
-                        trySend(deviceList.toList())
+
+                    listMutex.withLock {
+                        val initialSize = deviceList.size
+                        deviceList.removeAll { (now - it.lastSeen) > 10000L }
+
+                        if (deviceList.size != initialSize) {
+                            trySend(deviceList.toList())
+                        }
                     }
                 }
             }
@@ -65,13 +73,17 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
                             lastSeen = System.currentTimeMillis()
                         )
 
-                        val index = deviceList.indexOfFirst { it.address == newItem.address }
-                        if (index >= 0) {
-                            deviceList[index] = newItem
-                        } else {
-                            deviceList.add(newItem)
+                        launch {
+                            listMutex.withLock {
+                                val index = deviceList.indexOfFirst { it.address == newItem.address }
+                                if (index >= 0) {
+                                    deviceList[index] = newItem
+                                } else {
+                                    deviceList.add(newItem)
+                                }
+                                trySend(deviceList.toList())
+                            }
                         }
-                        trySend(deviceList.toList())
                     }
                 }
 
@@ -98,4 +110,3 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
         }
     }
 }
-
