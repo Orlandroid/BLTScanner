@@ -1,6 +1,8 @@
 package com.example.bltscanner.data.repository
 
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.le.BluetoothLeScanner
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.util.Log
@@ -8,6 +10,7 @@ import com.example.bltscanner.bluetooth.BluetoothAdapterProvider
 import com.example.bltscanner.domain.repository.BleScannerRepository
 import com.example.bltscanner.model.BleDeviceItem
 import com.example.bltscanner.utils.PermissionChecker
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Job
 
 @SuppressLint("MissingPermission")
 @Singleton
@@ -32,7 +36,7 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
         val adapter = bluetoothAdapterProvider.getAdapter()
         val scanner = adapter?.bluetoothLeScanner
 
-        if (adapter == null || !adapter.isEnabled || scanner == null || !permissionChecker.hasBluetoothPermissions()) {
+        if (!isScannerReady(adapter, scanner)) {
             Log.w("BleScannerRepo", "Cannot scan: Bluetooth unavailable, scanner null, or permissions missing")
             return emptyFlow()
         }
@@ -41,72 +45,105 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
             val listMutex = Mutex()
             val deviceList = mutableListOf<BleDeviceItem>()
 
-            val cleanupJob = launch {
-                while (isActive) {
-                    delay(2000L.milliseconds)
-                    val now = System.currentTimeMillis()
+            val cleanupJob = launchCleanupJob(listMutex, deviceList)
+            val scanCallback = createScanCallback(listMutex, deviceList)
 
-                    listMutex.withLock {
-                        val initialSize = deviceList.size
-                        deviceList.removeAll { (now - it.lastSeen) > 10000L }
+            startScanSafely(scanner!!, scanCallback)
 
-                        if (deviceList.size != initialSize) {
+            awaitClose {
+                stopScanSafely(scanner, scanCallback, cleanupJob)
+            }
+        }
+    }
+
+    private fun isScannerReady(adapter: android.bluetooth.BluetoothAdapter?, scanner: BluetoothLeScanner?): Boolean {
+        return adapter != null && adapter.isEnabled && scanner != null && permissionChecker.hasBluetoothPermissions()
+    }
+
+    private fun ProducerScope<List<BleDeviceItem>>.launchCleanupJob(
+        listMutex: Mutex,
+        deviceList: MutableList<BleDeviceItem>
+    ) = launch {
+        while (isActive) {
+            delay(2000L.milliseconds)
+            val now = System.currentTimeMillis()
+
+            listMutex.withLock {
+                val initialSize = deviceList.size
+                deviceList.removeAll { (now - it.lastSeen) > 10000L }
+
+                if (deviceList.size != initialSize) {
+                    trySend(deviceList.toList())
+                }
+            }
+        }
+    }
+
+    private fun ProducerScope<List<BleDeviceItem>>.createScanCallback(
+        listMutex: Mutex,
+        deviceList: MutableList<BleDeviceItem>
+    ): ScanCallback {
+        return object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult?) {
+                result?.device?.let { device ->
+                    val newItem = createDeviceItem(device, result.rssi)
+
+                    launch {
+                        listMutex.withLock {
+                            val index = deviceList.indexOfFirst { it.address == newItem.address }
+                            if (index >= 0) {
+                                deviceList[index] = newItem
+                            } else {
+                                deviceList.add(newItem)
+                            }
                             trySend(deviceList.toList())
                         }
                     }
                 }
             }
 
-            val scanCallback = object : ScanCallback() {
-                override fun onScanResult(callbackType: Int, result: ScanResult?) {
-                    result?.device?.let { device ->
-                        val deviceName = try {
-                            device.name ?: "Unknown Device"
-                        } catch (_: SecurityException) {
-                            "Unknown Device"
-                        }
-
-                        val newItem = BleDeviceItem(
-                            name = deviceName,
-                            address = device.address ?: "N/A",
-                            rssi = result.rssi,
-                            lastSeen = System.currentTimeMillis()
-                        )
-
-                        launch {
-                            listMutex.withLock {
-                                val index = deviceList.indexOfFirst { it.address == newItem.address }
-                                if (index >= 0) {
-                                    deviceList[index] = newItem
-                                } else {
-                                    deviceList.add(newItem)
-                                }
-                                trySend(deviceList.toList())
-                            }
-                        }
-                    }
-                }
-
-                override fun onScanFailed(errorCode: Int) {
-                    Log.e("BleScannerRepo", "BLE Scan failed with error code: $errorCode")
-                }
+            override fun onScanFailed(errorCode: Int) {
+                Log.e("BleScannerRepo", "BLE Scan failed with error code: $errorCode")
             }
+        }
+    }
 
-            try {
-                scanner.startScan(scanCallback)
-            } catch (e: Exception) {
-                Log.e("BleScannerRepo", "Failed to start BLE scan", e)
-                close(e)
-            }
+    private fun createDeviceItem(device: BluetoothDevice, rssi: Int): BleDeviceItem {
+        val deviceName = try {
+            device.name ?: "Unknown Device"
+        } catch (_: SecurityException) {
+            "Unknown Device"
+        }
 
-            awaitClose {
-                cleanupJob.cancel()
-                try {
-                    scanner.stopScan(scanCallback)
-                } catch (e: Exception) {
-                    Log.e("BleScannerRepo", "Failed to stop BLE scan", e)
-                }
-            }
+        return BleDeviceItem(
+            name = deviceName,
+            address = device.address ?: "N/A",
+            rssi = rssi,
+            lastSeen = System.currentTimeMillis()
+        )
+    }
+
+    private fun startScanSafely(
+        scanner: BluetoothLeScanner,
+        scanCallback: ScanCallback
+    ) {
+        try {
+            scanner.startScan(scanCallback)
+        } catch (e: Exception) {
+            Log.e("BleScannerRepo", "Failed to start BLE scan", e)
+        }
+    }
+
+    private fun stopScanSafely(
+        scanner: BluetoothLeScanner,
+        scanCallback: ScanCallback,
+        cleanupJob: Job
+    ) {
+        cleanupJob.cancel()
+        try {
+            scanner.stopScan(scanCallback)
+        } catch (e: Exception) {
+            Log.e("BleScannerRepo", "Failed to stop BLE scan", e)
         }
     }
 }
