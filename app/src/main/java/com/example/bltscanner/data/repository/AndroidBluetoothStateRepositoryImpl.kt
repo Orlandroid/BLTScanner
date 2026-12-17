@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import com.example.bltscanner.bluetooth.BluetoothAdapterProvider
 import com.example.bltscanner.domain.repository.BluetoothStateRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -21,11 +22,21 @@ class AndroidBluetoothStateRepositoryImpl @Inject constructor(
     private val bluetoothAdapterProvider: BluetoothAdapterProvider
 ) : BluetoothStateRepository {
 
-
     override val isBluetoothEnabled: Flow<Boolean> = callbackFlow {
         val adapter = bluetoothAdapterProvider.getAdapter()
 
-        val receiver = object : BroadcastReceiver() {
+        trySend(adapter?.isEnabled == true)
+
+        val receiver = createBluetoothStateReceiver(adapter)
+        registerReceiver(receiver)
+
+        awaitClose {
+            unregisterReceiver(receiver)
+        }
+    }
+
+    private fun ProducerScope<Boolean>.createBluetoothStateReceiver(adapter: BluetoothAdapter?): BroadcastReceiver {
+        return object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 if (intent?.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
                     val enabled = adapter?.isEnabled == true
@@ -33,18 +44,17 @@ class AndroidBluetoothStateRepositoryImpl @Inject constructor(
                 }
             }
         }
+    }
 
-        trySend(adapter?.isEnabled == true)
-
+    private fun registerReceiver(receiver: BroadcastReceiver) {
         val filter = IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED)
         ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+    }
 
-        awaitClose {
-            try {
-                context.unregisterReceiver(receiver)
-            } catch (_: Exception) {
-            }
+    private fun unregisterReceiver(receiver: BroadcastReceiver) {
+        try {
+            context.unregisterReceiver(receiver)
+        } catch (_: Exception) {
         }
     }
 }
-
