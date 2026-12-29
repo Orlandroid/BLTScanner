@@ -7,7 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import com.example.bltscanner.bluetooth.BluetoothAdapterProvider
-import com.example.bltscanner.domain.repository.BluetoothStateRepository
+import com.example.bltscanner.domain.repository.BleStateRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
@@ -17,10 +17,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class AndroidBluetoothStateRepositoryImpl @Inject constructor(
+class AndroidBleStateRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val bluetoothAdapterProvider: BluetoothAdapterProvider
-) : BluetoothStateRepository {
+) : BleStateRepository {
 
     override val isBluetoothEnabled: Flow<Boolean> = callbackFlow {
         val adapter = bluetoothAdapterProvider.getAdapter()

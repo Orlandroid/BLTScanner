@@ -3,7 +3,7 @@ package com.example.bltscanner.presentation.scanner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.bltscanner.domain.repository.BleScannerRepository
-import com.example.bltscanner.domain.repository.BluetoothStateRepository
+import com.example.bltscanner.domain.repository.BleStateRepository
 import com.example.bltscanner.model.BleDeviceItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -31,7 +31,7 @@ sealed interface ScannerIntent {
 @HiltViewModel
 class ScannerViewModel @Inject constructor(
     private val scannerRepository: BleScannerRepository,
-    private val bluetoothStateRepository: BluetoothStateRepository
+    private val bleStateRepository: BleStateRepository
 ) : ViewModel() {
 
     private val _isScanning = MutableStateFlow(false)
@@ -42,7 +42,7 @@ class ScannerViewModel @Inject constructor(
 
     val uiState: StateFlow<ScannerUiState> = combine(
         _isScanning,
-        bluetoothStateRepository.isBluetoothEnabled.onEach { isEnabled ->
+        bleStateRepository.isBluetoothEnabled.onEach { isEnabled ->
             if (!isEnabled) stopScan()
         },
         _hasPermissions,
@@ -94,6 +94,3 @@ class ScannerViewModel @Inject constructor(
         _isScanning.value = false
     }
 }
-
-
-
