@@ -1,11 +1,11 @@
 package com.example.bltscanner.di
 
+import com.example.bltscanner.data.repository.AndroidBleConnectionRepositoryImpl
 import com.example.bltscanner.data.repository.AndroidBleScannerRepositoryImpl
 import com.example.bltscanner.data.repository.AndroidBluetoothStateRepositoryImpl
-import com.example.bltscanner.data.repository.AndroidGattRepositoryImpl
+import com.example.bltscanner.domain.repository.BleConnectionRepository
 import com.example.bltscanner.domain.repository.BleScannerRepository
 import com.example.bltscanner.domain.repository.BluetoothStateRepository
-import com.example.bltscanner.domain.repository.GattRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -18,9 +18,9 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindGattRepository(
-        impl: AndroidGattRepositoryImpl
-    ): GattRepository
+    abstract fun bindBleConnectionRepository(
+        impl: AndroidBleConnectionRepositoryImpl
+    ): BleConnectionRepository
 
     @Binds
     @Singleton
@@ -34,4 +34,3 @@ abstract class RepositoryModule {
         impl: AndroidBluetoothStateRepositoryImpl
     ): BluetoothStateRepository
 }
-

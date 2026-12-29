@@ -12,8 +12,8 @@ import android.util.Log
 import com.example.bltscanner.bluetooth.BleConstants
 import com.example.bltscanner.bluetooth.BleUtils
 import com.example.bltscanner.bluetooth.BluetoothAdapterProvider
-import com.example.bltscanner.domain.repository.GattEvent
-import com.example.bltscanner.domain.repository.GattRepository
+import com.example.bltscanner.domain.repository.BleConnectionEvent
+import com.example.bltscanner.domain.repository.BleConnectionRepository
 import com.example.bltscanner.model.BleConnectionState
 import com.example.bltscanner.model.GattCharacteristicInfo
 import com.example.bltscanner.model.GattServiceInfo
@@ -28,24 +28,24 @@ import javax.inject.Singleton
 
 @SuppressLint("MissingPermission")
 @Singleton
-class AndroidGattRepositoryImpl @Inject constructor(
+class AndroidBleConnectionRepositoryImpl @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val permissionChecker: PermissionChecker,
     private val bluetoothAdapter: BluetoothAdapterProvider
-) : GattRepository {
+) : BleConnectionRepository {
 
     private var activeGatt: BluetoothGatt? = null
 
-    override fun connect(address: String): Flow<GattEvent> = callbackFlow {
+    override fun connect(address: String): Flow<BleConnectionEvent> = callbackFlow {
         if (!isBluetoothReady()) {
-            Log.w("GattRepo", "Cannot connect: Bluetooth unavailable or permissions missing")
-            trySend(GattEvent.Disconnected)
+            Log.w("BleConnRepo", "Cannot connect: Bluetooth unavailable or permissions missing")
+            trySend(BleConnectionEvent.Disconnected)
             close()
             return@callbackFlow
         }
 
         trySend(
-            GattEvent.ConnectionStateChanged(
+            BleConnectionEvent.ConnectionStateChanged(
                 connectionState = BleConnectionState.CONNECTING,
                 isConnecting = true
             )
@@ -61,14 +61,14 @@ class AndroidGattRepositoryImpl @Inject constructor(
 
     override fun readCharacteristic(charInfo: GattCharacteristicInfo) {
         if (!permissionChecker.hasBluetoothPermissions()) {
-            Log.w("GattRepo", "Cannot read characteristic: BLUETOOTH_CONNECT permission not granted")
+            Log.w("BleConnRepo", "Cannot read characteristic: BLUETOOTH_CONNECT permission not granted")
             return
         }
 
         try {
             activeGatt?.readCharacteristic(charInfo.rawCharacteristic)
         } catch (e: Exception) {
-            Log.e("GattRepo", "Error reading characteristic", e)
+            Log.e("BleConnRepo", "Error reading characteristic", e)
         }
     }
 
@@ -81,18 +81,18 @@ class AndroidGattRepositoryImpl @Inject constructor(
         return adapter != null && adapter.isEnabled && permissionChecker.hasBluetoothPermissions()
     }
 
-    private fun ProducerScope<GattEvent>.initiateConnection(address: String, gattCallback: BluetoothGattCallback) {
+    private fun ProducerScope<BleConnectionEvent>.initiateConnection(address: String, gattCallback: BluetoothGattCallback) {
         try {
             val adapter = bluetoothAdapter.getAdapter() ?: return
             val remoteDevice = adapter.getRemoteDevice(address)
             activeGatt = remoteDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
         } catch (e: Exception) {
-            Log.e("GattRepo", "Error connecting to device", e)
-            trySend(GattEvent.Disconnected)
+            Log.e("BleConnRepo", "Error connecting to device", e)
+            trySend(BleConnectionEvent.Disconnected)
         }
     }
 
-    private fun ProducerScope<GattEvent>.createGattCallback(address: String): BluetoothGattCallback {
+    private fun ProducerScope<BleConnectionEvent>.createGattCallback(address: String): BluetoothGattCallback {
         return object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt?, status: Int, newState: Int) {
                 handleConnectionStateChange(gatt, status, newState, address)
@@ -125,37 +125,37 @@ class AndroidGattRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun ProducerScope<GattEvent>.handleConnectionStateChange(
+    private fun ProducerScope<BleConnectionEvent>.handleConnectionStateChange(
         gatt: BluetoothGatt?,
         status: Int,
         newState: Int,
         address: String
     ) {
-        Log.d("GattRepo", "onConnectionStateChange status: $status, newState: $newState")
+        Log.d("BleConnRepo", "onConnectionStateChange status: $status, newState: $newState")
         when (newState) {
             BluetoothProfile.STATE_CONNECTED -> {
                 if (status == BluetoothGatt.GATT_SUCCESS) {
-                    Log.d("GattRepo", "Connected to GATT server: $address")
+                    Log.d("BleConnRepo", "Connected to GATT server: $address")
                     trySend(
-                        GattEvent.ConnectionStateChanged(
+                        BleConnectionEvent.ConnectionStateChanged(
                             connectionState = BleConnectionState.CONNECTED,
                             isConnecting = false
                         )
                     )
                     gatt?.discoverServices()
                 } else {
-                    Log.e("GattRepo", "Connection failed with GATT status: $status")
-                    trySend(GattEvent.Disconnected)
+                    Log.e("BleConnRepo", "Connection failed with GATT status: $status")
+                    trySend(BleConnectionEvent.Disconnected)
                 }
             }
             BluetoothProfile.STATE_DISCONNECTED -> {
-                Log.d("GattRepo", "Disconnected from GATT server: $address (Status: $status)")
-                trySend(GattEvent.Disconnected)
+                Log.d("BleConnRepo", "Disconnected from GATT server: $address (Status: $status)")
+                trySend(BleConnectionEvent.Disconnected)
             }
         }
     }
 
-    private fun ProducerScope<GattEvent>.handleServicesDiscovered(gatt: BluetoothGatt?, status: Int) {
+    private fun ProducerScope<BleConnectionEvent>.handleServicesDiscovered(gatt: BluetoothGatt?, status: Int) {
         if (status == BluetoothGatt.GATT_SUCCESS && gatt != null) {
             val serviceList = gatt.services.map { service ->
                 val charList = service.characteristics.map { char ->
@@ -175,7 +175,7 @@ class AndroidGattRepositoryImpl @Inject constructor(
                 )
             }
 
-            trySend(GattEvent.ServicesDiscovered(serviceList))
+            trySend(BleConnectionEvent.ServicesDiscovered(serviceList))
 
             val batteryService = gatt.getService(BleConstants.BATTERY_SERVICE_UUID)
             val batteryChar = batteryService?.getCharacteristic(BleConstants.BATTERY_LEVEL_CHAR_UUID)
@@ -185,7 +185,7 @@ class AndroidGattRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun ProducerScope<GattEvent>.handleCharacteristicRead(
+    private fun ProducerScope<BleConnectionEvent>.handleCharacteristicRead(
         uuidStr: String,
         rawBytes: ByteArray?,
         status: Int
@@ -195,7 +195,7 @@ class AndroidGattRepositoryImpl @Inject constructor(
         if (uuidStr.equals(BleConstants.BATTERY_LEVEL_CHAR_UUID.toString(), ignoreCase = true)) {
             val level = rawBytes?.getOrNull(0)?.toInt()?.and(0xFF)
             if (level != null) {
-                trySend(GattEvent.BatteryLevelRead(level))
+                trySend(BleConnectionEvent.BatteryLevelRead(level))
             }
         }
 
@@ -210,16 +210,16 @@ class AndroidGattRepositoryImpl @Inject constructor(
             "Empty"
         }
 
-        trySend(GattEvent.CharacteristicRead(uuidStr, displayValue))
+        trySend(BleConnectionEvent.CharacteristicRead(uuidStr, displayValue))
     }
 
     private fun closeConnection() {
-        Log.d("GattRepo", "Closing GATT connection")
+        Log.d("BleConnRepo", "Closing GATT connection")
         try {
             activeGatt?.disconnect()
             activeGatt?.close()
         } catch (e: Exception) {
-            Log.e("GattRepo", "Error closing GATT connection", e)
+            Log.e("BleConnRepo", "Error closing GATT connection", e)
         }
         activeGatt = null
     }

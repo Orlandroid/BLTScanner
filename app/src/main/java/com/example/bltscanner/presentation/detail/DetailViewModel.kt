@@ -2,8 +2,8 @@ package com.example.bltscanner.presentation.detail
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.bltscanner.domain.repository.GattEvent
-import com.example.bltscanner.domain.repository.GattRepository
+import com.example.bltscanner.domain.repository.BleConnectionEvent
+import com.example.bltscanner.domain.repository.BleConnectionRepository
 import com.example.bltscanner.model.BleConnectionState
 import com.example.bltscanner.model.GattCharacteristicInfo
 import com.example.bltscanner.model.GattServiceInfo
@@ -32,7 +32,7 @@ sealed interface DetailIntent {
 
 @HiltViewModel
 class DetailViewModel @Inject constructor(
-    private val gattRepository: GattRepository
+    private val bleConnectionRepository: BleConnectionRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DetailUiState())
@@ -57,23 +57,23 @@ class DetailViewModel @Inject constructor(
         )
 
         connectionJob = viewModelScope.launch {
-            gattRepository.connect(address).collect { event ->
+            bleConnectionRepository.connect(address).collect { event ->
                 _uiState.update { currentState ->
                     when (event) {
-                        is GattEvent.ConnectionStateChanged -> currentState.copy(
+                        is BleConnectionEvent.ConnectionStateChanged -> currentState.copy(
                             connectionState = event.connectionState,
                             isConnecting = event.isConnecting
                         )
-                        is GattEvent.ServicesDiscovered -> currentState.copy(
+                        is BleConnectionEvent.ServicesDiscovered -> currentState.copy(
                             discoveredServices = event.services
                         )
-                        is GattEvent.BatteryLevelRead -> currentState.copy(
+                        is BleConnectionEvent.BatteryLevelRead -> currentState.copy(
                             batteryLevel = event.level
                         )
-                        is GattEvent.CharacteristicRead -> currentState.copy(
+                        is BleConnectionEvent.CharacteristicRead -> currentState.copy(
                             readValues = currentState.readValues + (event.uuid to event.value)
                         )
-                        GattEvent.Disconnected -> currentState.copy(
+                        BleConnectionEvent.Disconnected -> currentState.copy(
                             connectionState = BleConnectionState.DISCONNECTED,
                             isConnecting = false,
                             discoveredServices = emptyList()
@@ -85,13 +85,13 @@ class DetailViewModel @Inject constructor(
     }
 
     fun readCharacteristic(charInfo: GattCharacteristicInfo) {
-        gattRepository.readCharacteristic(charInfo)
+        bleConnectionRepository.readCharacteristic(charInfo)
     }
 
     fun disconnect() {
         connectionJob?.cancel()
         connectionJob = null
-        gattRepository.disconnect()
+        bleConnectionRepository.disconnect()
         _uiState.update {
             it.copy(
                 connectionState = BleConnectionState.DISCONNECTED,
@@ -105,5 +105,3 @@ class DetailViewModel @Inject constructor(
         disconnect()
     }
 }
-
-
