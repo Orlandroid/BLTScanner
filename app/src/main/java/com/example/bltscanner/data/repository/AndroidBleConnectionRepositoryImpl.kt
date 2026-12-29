@@ -36,6 +36,10 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
 
     private var activeGatt: BluetoothGatt? = null
 
+    private companion object {
+        private const val UNSIGNED_BYTE_MASK = 0xFF
+    }
+
     override fun connect(address: String): Flow<BleConnectionEvent> = callbackFlow {
         if (!isBluetoothReady()) {
             Log.w("BleConnRepo", "Cannot connect: Bluetooth unavailable or permissions missing")
@@ -61,7 +65,10 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
 
     override fun readCharacteristic(charInfo: GattCharacteristicInfo) {
         if (!permissionChecker.hasBluetoothPermissions()) {
-            Log.w("BleConnRepo", "Cannot read characteristic: BLUETOOTH_CONNECT permission not granted")
+            Log.w(
+                "BleConnRepo",
+                "Cannot read characteristic: BLUETOOTH_CONNECT permission not granted"
+            )
             return
         }
 
@@ -81,11 +88,15 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
         return adapter != null && adapter.isEnabled && permissionChecker.hasBluetoothPermissions()
     }
 
-    private fun ProducerScope<BleConnectionEvent>.initiateConnection(address: String, gattCallback: BluetoothGattCallback) {
+    private fun ProducerScope<BleConnectionEvent>.initiateConnection(
+        address: String,
+        gattCallback: BluetoothGattCallback
+    ) {
         try {
             val adapter = bluetoothAdapter.getAdapter() ?: return
             val remoteDevice = adapter.getRemoteDevice(address)
-            activeGatt = remoteDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+            activeGatt =
+                remoteDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
         } catch (e: Exception) {
             Log.e("BleConnRepo", "Error connecting to device", e)
             trySend(BleConnectionEvent.Disconnected)
@@ -110,7 +121,11 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
             ) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && characteristic != null) {
                     @Suppress("DEPRECATION")
-                    handleCharacteristicRead(characteristic.uuid.toString(), characteristic.value, status)
+                    handleCharacteristicRead(
+                        characteristic.uuid.toString(),
+                        characteristic.value,
+                        status
+                    )
                 }
             }
 
@@ -148,6 +163,7 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
                     trySend(BleConnectionEvent.Disconnected)
                 }
             }
+
             BluetoothProfile.STATE_DISCONNECTED -> {
                 Log.d("BleConnRepo", "Disconnected from GATT server: $address (Status: $status)")
                 trySend(BleConnectionEvent.Disconnected)
@@ -155,11 +171,15 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun ProducerScope<BleConnectionEvent>.handleServicesDiscovered(gatt: BluetoothGatt?, status: Int) {
+    private fun ProducerScope<BleConnectionEvent>.handleServicesDiscovered(
+        gatt: BluetoothGatt?,
+        status: Int
+    ) {
         if (status == BluetoothGatt.GATT_SUCCESS && gatt != null) {
             val serviceList = gatt.services.map { service ->
                 val charList = service.characteristics.map { char ->
-                    val canRead = (char.properties and BluetoothGattCharacteristic.PROPERTY_READ) != 0
+                    val canRead =
+                        (char.properties and BluetoothGattCharacteristic.PROPERTY_READ) != 0
                     GattCharacteristicInfo(
                         uuid = char.uuid.toString(),
                         name = BleUtils.getCharacteristicFriendlyName(char.uuid.toString()),
@@ -178,7 +198,8 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
             trySend(BleConnectionEvent.ServicesDiscovered(serviceList))
 
             val batteryService = gatt.getService(BleConstants.BATTERY_SERVICE_UUID)
-            val batteryChar = batteryService?.getCharacteristic(BleConstants.BATTERY_LEVEL_CHAR_UUID)
+            val batteryChar =
+                batteryService?.getCharacteristic(BleConstants.BATTERY_LEVEL_CHAR_UUID)
             if (batteryChar != null) {
                 gatt.readCharacteristic(batteryChar)
             }
@@ -193,13 +214,13 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
         if (status != BluetoothGatt.GATT_SUCCESS) return
 
         if (uuidStr.equals(BleConstants.BATTERY_LEVEL_CHAR_UUID.toString(), ignoreCase = true)) {
-            val level = rawBytes?.getOrNull(0)?.toInt()?.and(0xFF)
+            val level = rawBytes?.getOrNull(0)?.toInt()?.and(UNSIGNED_BYTE_MASK)
             if (level != null) {
                 trySend(BleConnectionEvent.BatteryLevelRead(level))
             }
         }
 
-        val displayValue = if (rawBytes != null && rawBytes.isNotEmpty()) {
+        val formattedValue = if (rawBytes != null && rawBytes.isNotEmpty()) {
             try {
                 String(rawBytes, Charsets.UTF_8).trim()
                     .ifEmpty { rawBytes.joinToString(" ") { "%02X".format(it) } }
@@ -210,7 +231,7 @@ class AndroidBleConnectionRepositoryImpl @Inject constructor(
             "Empty"
         }
 
-        trySend(BleConnectionEvent.CharacteristicRead(uuidStr, displayValue))
+        trySend(BleConnectionEvent.CharacteristicRead(uuidStr, formattedValue))
     }
 
     private fun closeConnection() {

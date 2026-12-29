@@ -22,8 +22,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
+import kotlin.time.Duration.Companion.seconds
 
 @SuppressLint("MissingPermission")
 @Singleton
@@ -32,12 +32,20 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
     private val bluetoothAdapterProvider: BluetoothAdapterProvider
 ) : BleScannerRepository {
 
+    private companion object {
+        private val CLEANUP_INTERVAL = 2.seconds
+        private const val STALE_DEVICE_THRESHOLD_MS = 10000L
+    }
+
     override fun scanBleDevices(): Flow<List<BleDeviceItem>> {
         val adapter = bluetoothAdapterProvider.getAdapter()
         val scanner = adapter?.bluetoothLeScanner
 
         if (!isScannerReady(adapter, scanner)) {
-            Log.w("BleScannerRepo", "Cannot scan: Bluetooth unavailable, scanner null, or permissions missing")
+            Log.w(
+                "BleScannerRepo",
+                "Cannot scan: Bluetooth unavailable, scanner null, or permissions missing"
+            )
             return emptyFlow()
         }
 
@@ -56,7 +64,10 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun isScannerReady(adapter: android.bluetooth.BluetoothAdapter?, scanner: BluetoothLeScanner?): Boolean {
+    private fun isScannerReady(
+        adapter: android.bluetooth.BluetoothAdapter?,
+        scanner: BluetoothLeScanner?
+    ): Boolean {
         return adapter != null && adapter.isEnabled && scanner != null && permissionChecker.hasBluetoothPermissions()
     }
 
@@ -65,12 +76,12 @@ class AndroidBleScannerRepositoryImpl @Inject constructor(
         deviceList: MutableList<BleDeviceItem>
     ) = launch {
         while (isActive) {
-            delay(2000L.milliseconds)
+            delay(CLEANUP_INTERVAL)
             val now = System.currentTimeMillis()
 
             listMutex.withLock {
                 val initialSize = deviceList.size
-                deviceList.removeAll { (now - it.lastSeen) > 10000L }
+                deviceList.removeAll { (now - it.lastSeen) > STALE_DEVICE_THRESHOLD_MS }
 
                 if (deviceList.size != initialSize) {
                     trySend(deviceList.toList())
